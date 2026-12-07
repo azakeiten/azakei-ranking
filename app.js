@@ -27,7 +27,7 @@ let filter = null, userPicked = false;
 let isAdmin = location.hash === "#admin";
 let pass = ls.get("azakei-pass") || "";
 let busy = false, pendingDel = null, lastSig = "", failCount = 0, writeSeq = 0;
-let findQ = "", restPage = 0, show = null;
+let findQ = "", restPage = 0, show = null, introDone = false;
 
 const ranked = (date) => entries.filter(e => date === "all" || e.date === date).sort((a, b) => b.chips - a.chips || a.createdAt - b.createdAt);
 const rankOf = (list, e) => list.filter(x => x.chips > e.chips).length + 1;
@@ -66,6 +66,12 @@ function apply(list) {
     const prevTop = topByDay[day];
     if (prevKnown && prevTop && prevTop !== top.id && fresh.has(top.id)) band = { k: "首位交代", n: top.name, v: top.chips };
     topByDay[day] = top.id;
+  }
+  if (prevKnown && fresh.size && !band) {
+    // ランクイン: someone new made the top 5 (shown only when nothing bigger happened)
+    const dl = ranked(day);
+    const inTop = dl.slice(0, TOP_N).filter(e => fresh.has(e.id)).sort((a, b) => b.chips - a.chips)[0];
+    if (inTop) band = { k: "ランクイン", r: rankOf(dl, inTop), n: inTop.name, v: inTop.chips, navy: true };
   }
   if (prevKnown && fresh.size) {
     const rec = recordIds();
@@ -162,10 +168,12 @@ function renderRows(list) {
   const before = new Map(); box.querySelectorAll(".row").forEach(el => before.set(el.dataset.id, el.getBoundingClientRect().top));
   box.textContent = "";
   $("empty").hidden = list.length > 0;
-  list.slice(0, TOP_N).forEach(e => {
+  const intro = !introDone && list.length > 0 && !reduced();
+  list.slice(0, TOP_N).forEach((e, idx) => {
     const r = rankOf(list, e);
     const li = document.createElement("li");
-    li.className = "row" + (r <= 3 ? " m" + r : "") + (fresh.has(e.id) ? " fresh" : "") + (matches(e) ? " found" : "");
+    li.className = "row" + (r <= 3 ? " m" + r : "") + (fresh.has(e.id) ? " fresh" : "") + (matches(e) ? " found" : "") + (intro ? " intro" : "");
+    if (intro) li.style.setProperty("--i", idx);
     li.dataset.id = e.id;
     const tail = marks(e, rec);
     if (isAdmin && pass) tail.appendChild(delButton(e));
@@ -173,10 +181,14 @@ function renderRows(list) {
     const rk = document.createElement("span"); rk.className = "rk"; const rn = document.createElement("b"); rn.textContent = r; rk.appendChild(rn);
     const plate = document.createElement("span"); plate.className = "plate";
     const rs = cell("rs", num(e.chips)); const u = document.createElement("small"); u.textContent = "枚"; rs.appendChild(u);
-    plate.append(cell("nm", e.name), tail, rs);
+    plate.append(cell("nm", e.name), tail);
+    // トップとの差, as an ekiden standings plate shows the gap to the leader
+    if (r > 1) { const d = list[0].chips - e.chips; plate.appendChild(cell("gap", d > 0 ? "トップと" + num(d) + "枚差" : "トップと同数")); }
+    plate.appendChild(rs);
     li.append(rk, plate);
     box.appendChild(li);
   });
+  if (intro) introDone = true;
   if (!reduced()) box.querySelectorAll(".row").forEach(el => {
     const was = before.get(el.dataset.id); if (was == null) return;
     const dy = was - el.getBoundingClientRect().top; if (Math.abs(dy) < 2) return;
@@ -235,9 +247,12 @@ $("findName").addEventListener("input", (ev) => {
 let flashTimer = null;
 function flash(b) {
   const el = $("flash"); el.textContent = "";
-  el.append(cell("k", b.k), cell("n", b.n));
+  el.appendChild(cell("k", b.k));
+  if (b.r) el.appendChild(cell("r", b.r + "位"));
+  el.appendChild(cell("n", b.n));
   const v = cell("v", num(b.v)); const s = document.createElement("small"); s.textContent = "枚"; v.appendChild(s); el.appendChild(v);
   el.classList.toggle("gold", !!b.gold);
+  el.classList.toggle("navy", !!b.navy);
   el.hidden = false; el.classList.remove("in"); void el.offsetWidth; el.classList.add("in");
   clearTimeout(flashTimer); flashTimer = setTimeout(() => { el.hidden = true; }, b.stay || 15000);
 }
@@ -284,7 +299,11 @@ function revealNext() {
     if (i === 0) { const lab = row.querySelector(".lab"); if (lab) lab.textContent = "優勝"; }
     row.classList.remove("wait"); row.classList.add("enter");
     show.busy = false;
-    if (i === 0) { flash({ k: "優勝", n: e.name, v: e.chips, stay: 600000 }); show.ctl.querySelector('[data-a="next"]').textContent = "速報に戻る"; }
+    if (i === 0) {
+      flash({ k: "優勝", n: e.name, v: e.chips, stay: 600000 });
+      show.ctl.querySelector('[data-a="next"]').textContent = "速報に戻る";
+      setTimeout(() => { if (show) winnerCard(e); }, reduced() ? 0 : 1600);
+    }
   };
   if (i === 0 && !reduced()) { show.busy = true; setTimeout(go, 1200); } else go();
 }
@@ -300,8 +319,26 @@ function toggleAuto() {
   };
   if (show.auto) step(); else clearTimeout(show.timer);
 }
+/* 優勝: a full-screen winner graphic, as broadcasts show at the finish */
+function winnerCard(e) {
+  closeWinner();
+  const w = document.createElement("div"); w.className = "winner"; w.id = "winner"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "優勝");
+  const inner = document.createElement("div"); inner.className = "w-inner";
+  const days = [...new Set(entries.map(x => x.date))].sort();
+  const t = cell("w-k", "優勝"); const d = cell("w-d", "麻布経済展　" + (filter === "all" ? "通算" : (days.indexOf(filter) + 1) + "日目"));
+  const n = cell("w-n", e.name);
+  const v = cell("w-v", num(e.chips)); const s = document.createElement("small"); s.textContent = "枚"; v.appendChild(s);
+  const x = cell("w-x", "スタート5枚から " + (Math.round(e.chips / START * 10) / 10) + "倍");
+  inner.append(t, d, n, v, x);
+  w.appendChild(inner);
+  w.addEventListener("click", closeWinner);
+  document.body.appendChild(w);
+}
+function closeWinner() { const w = $("winner"); if (w) w.remove(); }
+
 function endShow() {
   if (!show) return;
+  closeWinner();
   clearTimeout(show.timer); show.ctl.remove(); show = null;
   document.body.classList.remove("final");
   $("live").textContent = "速報"; $("live").classList.remove("final");

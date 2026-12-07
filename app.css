@@ -139,4 +139,33 @@ body.final .more, body.final .find, body.final .days { display: none !important;
 .show-ctl { display: flex; justify-content: flex-end; gap: 8px; padding-top: 14px; flex-wrap: wrap; align-items: center; }
 .show-ctl span { margin-right: auto; font-size: 12px; color: var(--dim); }
 
-@media (prefers-reduced-motion: reduce) { .flash.in, .row.enter, .row.fresh .plate { animation: none; } }
+/* gap to the leader, a grey sub-plate as on an ekiden standings graphic */
+.gap { font: 700 .42em var(--f-jp); color: #4a5563; background: #e3e8ee; padding: .3em .7em; white-space: nowrap; }
+.row:not(.m1):not(.m2):not(.m3) .gap { background: #d6dde5; }
+@media (max-width: 760px) { .gap { display: none; } }
+
+/* standings come on plate by plate, left to right */
+.row.intro { animation: wipeIn .5s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 90ms + 150ms); }
+@keyframes wipeIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* ランクイン telop: navy key plate and a rank plate */
+.flash.navy .k { background: var(--navy); }
+.flash .r { display: flex; align-items: center; background: var(--shu); color: #fff; font: 700 clamp(20px, 2.2vw, 34px) var(--f-num); padding: .1em .55em; white-space: nowrap; }
+.flash .r::after { content: ""; }
+
+/* 優勝: full-screen winner graphic */
+.winner { position: fixed; inset: 0; z-index: 30; background: var(--shu); display: grid; place-items: center; cursor: pointer;
+  padding: env(safe-area-inset-top, 0px) max(20px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(20px, env(safe-area-inset-left, 0px)); }
+.winner::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 14px; background: var(--gold); }
+.winner::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: var(--gold); }
+.w-inner { display: grid; justify-items: start; gap: clamp(8px, 1.4vw, 18px); max-width: 100%; }
+.w-k { font: 900 clamp(22px, 2.6vw, 40px) var(--f-jp); background: var(--gold); color: var(--ink); padding: .15em .8em; }
+.w-d { font: 700 clamp(14px, 1.4vw, 20px) var(--f-jp); color: #fbe3dc; }
+.w-n { font: 900 clamp(64px, 11vw, 190px) var(--f-jp); color: #fff; line-height: 1.05; background: var(--plate); color: var(--ink); padding: .05em .35em; max-width: 100%; overflow-wrap: anywhere; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
+.w-v { font: 700 clamp(80px, 13vw, 230px) var(--f-num); color: #fff; line-height: .9; font-variant-numeric: tabular-nums; }
+.w-v small { font: 900 .24em var(--f-jp); margin-left: .15em; }
+.w-x { font: 700 clamp(16px, 1.7vw, 26px) var(--f-jp); background: var(--navy); color: #fff; padding: .25em .8em; }
+.winner .w-k, .winner .w-d, .winner .w-n, .winner .w-v, .winner .w-x { animation: wipeIn .55s cubic-bezier(.2,.8,.2,1) both; }
+.winner .w-d { animation-delay: .1s; } .winner .w-n { animation-delay: .25s; } .winner .w-v { animation-delay: .55s; } .winner .w-x { animation-delay: .8s; }
+
+@media (prefers-reduced-motion: reduce) { .flash.in, .row.enter, .row.fresh .plate, .row.intro, .winner * { animation: none; } }
