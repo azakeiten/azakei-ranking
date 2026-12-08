@@ -1,6 +1,6 @@
 /* AZAKEI — 本日の億万長者.
    A racecourse results board: a cream frame with the AZAKEI five-colour stripe around a black board,
-   orange LED digits, number boxes in the eight racing gate colours, the leader on a yellow plate.
+   type set like a racing paper (Zen Old Mincho heads, Zen Kaku Gothic names, Oswald figures), number boxes in the eight racing gate colours, the leader on a yellow plate.
    号外 paper for a change of leader, a red 確定 lamp for the final results. */
 :root {
   --room: #23201b;
@@ -15,10 +15,10 @@
   --shu: #b5432f;
   --red: #c41e1e;
   --ink: #111;
-  --f-jp: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
-  --f-led: "DotGothic16", "MS Gothic", monospace;
-  --f-min: "Shippori Mincho", "Yu Mincho", serif;
-  --f-serif: "Noto Serif JP", "Yu Mincho", serif;
+  --f-jp: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --f-led: "Oswald", "Arial Narrow", sans-serif;
+  --f-min: "Zen Old Mincho", "Yu Mincho", serif;
+  --f-serif: "Zen Old Mincho", "Yu Mincho", serif;
   /* column widths, in proportion to the 1280px drawing */
   --c-rk: clamp(52px, 7.5cqw, 150px);
   --c-no: clamp(52px, 7.5cqw, 150px);
