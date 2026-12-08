@@ -9,35 +9,44 @@
 <meta property="og:description" content="チップ5枚からスタート。麻布経済展のチップ獲得ランキング。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://azakeiten.github.io/azakei-ranking/">
-<meta name="theme-color" content="#b5432f">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23000'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23fff' font-family='Arial Narrow,Arial' font-weight='700'%3E1%3C/text%3E%3C/svg%3E">
+<meta name="theme-color" content="#23201b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0d0b'/%3E%3Crect x='8' y='8' width='48' height='48' fill='%23ffd83d'/%3E%3Ctext x='32' y='46' font-size='36' text-anchor='middle' fill='%23111' font-family='Arial' font-weight='700'%3E1%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&display=swap">
-<link rel="stylesheet" href="app.css?v=20261207">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+JP:wght@400;700;900&family=Noto+Serif+JP:wght@900&family=Shippori+Mincho:wght@800&display=swap">
+<link rel="stylesheet" href="app.css?v=20261208">
 </head>
 <body>
-<header class="top">
-  <h1 class="caption"><a class="cap-org" href="https://azakeiten.github.io/">麻布経済展</a><span class="cap-title" id="title">本日の億万長者</span><span class="cap-sub">チップ獲得枚数</span></h1>
-  <div class="status"><span class="live" id="live">速報</span><span class="clock" id="clock">--:--</span></div>
-</header>
+<div class="frame" id="frame">
+  <div class="stripe" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+  <main class="board" id="board">
+    <header class="b-head">
+      <div class="b-title">
+        <h1 id="title">本日の億万長者</h1>
+        <a class="b-sub" href="https://azakeiten.github.io/"><span id="sub">麻布経済展</span></a>
+      </div>
+      <div class="lamps">
+        <span class="clock" id="clock">--:--</span>
+        <span class="lamp on" id="live">速報</span>
+        <span class="lamp fix" id="fixed">確定</span>
+      </div>
+    </header>
+    <nav class="days" id="days" aria-label="日付" hidden></nav>
+    <div class="strip" id="flash" role="status" hidden></div>
+    <div class="cols" aria-hidden="true"><span>着順</span><span class="c-no">番号</span><span>名前</span><span class="r">枚数</span><span class="r c-x">スタート比</span></div>
+    <ol class="rows" id="rows"></ol>
+    <p class="empty" id="empty">記録はまだありません。</p>
+    <div class="ticker" id="ticker"><span class="t-k">市況</span><div class="t-win"><div class="t-run" id="tickerRun"></div></div></div>
+  </main>
+</div>
 
-<nav class="days" id="days" aria-label="日付" hidden></nav>
-
-<div class="flash" id="flash" role="status" hidden></div>
-
-<main class="sheet">
-  <ol class="results" id="rows"></ol>
-  <p class="empty" id="empty">記録はまだありません。</p>
-  <section class="more" id="more" hidden>
-    <div class="more-head"><span id="moreHead"></span><button class="pager" id="pager" type="button" hidden></button></div>
-    <ol class="rest" id="rest"></ol>
-  </section>
-  <p class="status-msg" id="status" role="status"></p>
-</main>
+<section class="more" id="more" hidden>
+  <div class="more-head"><span id="moreHead"></span><button class="pager" id="pager" type="button" hidden></button></div>
+  <ol class="rest" id="rest"></ol>
+</section>
+<p class="status-msg" id="status" role="status"></p>
 
 <footer class="foot">
-  <dl class="stats" id="stats" hidden></dl>
   <div class="find">
     <label for="findName">自分の順位</label>
     <input id="findName" type="search" autocomplete="off" spellcheck="false" placeholder="名前を入力">
@@ -51,6 +60,8 @@
   <div class="qr" id="qrPanel" hidden><div class="qr-code" id="qr"></div><span>スマホで見る</span></div>
 </footer>
 
+<div class="extra" id="extra" role="status" hidden></div>
+
 <form class="admin" id="form" autocomplete="off" hidden>
   <p class="admin-title">記録の入力</p>
   <div id="passBox" class="stack">
@@ -58,7 +69,8 @@
     <button class="submit" id="passBtn" type="button">入力をはじめる</button>
   </div>
   <div id="entryBox" class="stack" hidden>
-    <label for="name">名前<input id="name" maxlength="20"></label>
+    <label for="name">表示名（ニックネーム）<input id="name" maxlength="20"></label>
+    <p class="hint">画面に大きく出ます。本名は本人がいいと言ったときだけにしてください。</p>
     <label for="chips">枚数
       <span class="chips-row">
         <button class="step" type="button" data-step="-1" aria-label="1枚減らす">−</button>
@@ -70,12 +82,12 @@
     <button class="submit" id="submit" type="submit">記録する</button>
   </div>
   <p class="msg" id="msg" role="status"></p>
-  <p class="hint">記録はお客さん側の画面にも数秒で反映されます。まちがえた記録は一覧の「取消」で消せます。</p>
+  <p class="hint">記録はお客さん側の画面にも数秒で反映されます。まちがえた記録や、名前を出したくないと言われた記録は、一覧の「取消」ですぐ消せます。</p>
   <button class="linkish" id="forget" type="button" hidden>この端末の合言葉を忘れる</button>
 </form>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="config.js?v=20261207"></script>
-<script src="app.js?v=20261207"></script>
+<script src="config.js?v=20261208"></script>
+<script src="app.js?v=20261208"></script>
 </body>
 </html>

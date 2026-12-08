@@ -14,9 +14,10 @@ const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return
 const $ = (id) => document.getElementById(id);
 const pad = (n) => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
-const hhmm = (t) => { const d = new Date(t); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
 const num = (n) => Number(n).toLocaleString("en-US");
-const mult = (c) => "×" + (Math.round(c / START * 10) / 10).toFixed(1);
+// スタート比: change against the 5 chips everyone starts with
+const pct = (c) => Math.round((c - START) / START * 100);
+const ratio = (c) => { const p = pct(c); return (p > 0 ? "+" : p < 0 ? "−" : "±") + num(Math.abs(p)) + "%"; };
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const clean = (e) => ({ id: String(e.id || ""), name: String(e.name || "").slice(0, 20), chips: Math.max(0, Math.floor(Number(e.chips) || 0)), date: /^\d{4}-\d{2}-\d{2}$/.test(e.date) ? e.date : "", createdAt: Number(e.createdAt) || 0 });
 const norm = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
@@ -34,12 +35,23 @@ const rankOf = (list, e) => list.filter(x => x.chips > e.chips).length + 1;
 const latestDate = () => entries.reduce((m, e) => e.date > m ? e.date : m, "");
 const liveDay = () => entries.some(e => e.date === today()) ? today() : (latestDate() || today());
 const matches = (e) => !!findQ && norm(e.name).includes(norm(findQ));
-// Q: qualified for the prize. ER: exhibition record — beats the best mark set before it (last year's, then this year's)
+const allDates = () => { const d = [...new Set(entries.map(e => e.date))].sort(); if (!d.length) d.push(today()); return d; };
+const dayLabel = (date) => date === "all" ? "通算" : (allDates().indexOf(date) + 1) + "日目";
+// 番号: the order in which the player's record came in that day, like a horse's number on the card
+function numbers() {
+  const by = {}, out = new Map();
+  entries.forEach(e => (by[e.date] = by[e.date] || []).push(e));
+  Object.values(by).forEach(l => l.sort((a, b) => a.createdAt - b.createdAt).forEach((e, i) => out.set(e.id, i + 1)));
+  return out;
+}
+const gate = (n) => "g" + (((n - 1) % 8) + 1);
+// ER: exhibition record — beats the best mark set before it (last year's, then this year's)
 function recordIds() {
   const ids = new Set(); let best = LAST_YEAR;
   entries.slice().sort((a, b) => a.createdAt - b.createdAt).forEach(e => { if (LAST_YEAR && e.chips > best) { ids.add(e.id); best = e.chips; } });
   return ids;
 }
+function bestBefore(e) { return entries.filter(x => x.createdAt < e.createdAt).reduce((m, x) => Math.max(m, x.chips), LAST_YEAR); }
 
 /* ---------- clock ---------- */
 function tick() { const d = new Date(); $("clock").textContent = pad(d.getHours()) + ":" + pad(d.getMinutes()); }
@@ -60,26 +72,26 @@ function apply(list) {
   known = new Set(list.map(e => e.id));
   if (!userPicked || (filter !== "all" && !list.some(e => e.date === filter))) filter = liveDay();
 
-  let band = null;
+  let news = null;
   const day = liveDay(), top = ranked(day)[0];
   if (top) {
     const prevTop = topByDay[day];
-    if (prevKnown && prevTop && prevTop !== top.id && fresh.has(top.id)) band = { k: "首位交代", n: top.name, v: top.chips };
-    topByDay[day] = top.id;
+    if (prevKnown && prevTop && prevTop.id !== top.id && fresh.has(top.id)) news = { type: "lead", n: top.name, v: top.chips, pn: prevTop.name, pv: prevTop.chips, day };
+    topByDay[day] = { id: top.id, name: top.name, chips: top.chips };
   }
-  if (prevKnown && fresh.size && !band) {
+  if (prevKnown && fresh.size && !news) {
     // ランクイン: someone new made the top 5 (shown only when nothing bigger happened)
     const dl = ranked(day);
     const inTop = dl.slice(0, TOP_N).filter(e => fresh.has(e.id)).sort((a, b) => b.chips - a.chips)[0];
-    if (inTop) band = { k: "ランクイン", r: rankOf(dl, inTop), n: inTop.name, v: inTop.chips, navy: true };
+    if (inTop) news = { type: "in", r: rankOf(dl, inTop), n: inTop.name, v: inTop.chips };
   }
   if (prevKnown && fresh.size) {
     const rec = recordIds();
     const hit = list.filter(e => fresh.has(e.id) && rec.has(e.id)).sort((a, b) => b.chips - a.chips)[0];
-    if (hit) band = { k: "大会新記録", n: hit.name, v: hit.chips, gold: true };
+    if (hit) news = { type: "rec", n: hit.name, v: hit.chips, pb: bestBefore(hit), day: hit.date, pn: news && news.type === "lead" && news.n === hit.name ? news.pn : "" };
   }
   render();
-  if (band && !show) flash(band);
+  if (news && !show) flash(news);
 }
 
 async function load() {
@@ -133,13 +145,13 @@ function render(force) {
   const sig = JSON.stringify([entries, filter, isAdmin, !!pass, busy, pendingDel, findQ]);
   if (!force && sig === lastSig) return;
   lastSig = sig;
-  const dates = [...new Set(entries.map(e => e.date))].sort();
-  if (!dates.length) dates.push(today());
+  const dates = allDates();
   if (!filter || (filter !== "all" && !dates.includes(filter))) filter = dates[dates.length - 1];
   const list = ranked(filter);
+  $("sub").textContent = "麻布経済展　" + dayLabel(filter);
   renderDays(dates);
   renderRows(list);
-  renderStats(list);
+  renderTicker(list);
   renderFind(list);
   fresh = new Set();
 }
@@ -162,9 +174,11 @@ function marks(e, rec) {
   return box;
 }
 function cell(cls, text) { const s = document.createElement("span"); s.className = cls; s.textContent = text; return s; }
+function numBox(n) { return cell("no " + gate(n), n); }
+function ratioCell(c) { return cell("x" + (pct(c) < 0 ? " dn" : ""), ratio(c)); }
 
 function renderRows(list) {
-  const box = $("rows"), rec = recordIds();
+  const box = $("rows"), rec = recordIds(), nos = numbers();
   const before = new Map(); box.querySelectorAll(".row").forEach(el => before.set(el.dataset.id, el.getBoundingClientRect().top));
   box.textContent = "";
   $("empty").hidden = list.length > 0;
@@ -175,17 +189,11 @@ function renderRows(list) {
     li.className = "row" + (r <= 3 ? " m" + r : "") + (fresh.has(e.id) ? " fresh" : "") + (matches(e) ? " found" : "") + (intro ? " intro" : "");
     if (intro) li.style.setProperty("--i", idx);
     li.dataset.id = e.id;
+    const nmc = document.createElement("span"); nmc.className = "nmc";
     const tail = marks(e, rec);
     if (isAdmin && pass) tail.appendChild(delButton(e));
-    // TV-style plate: a slanted rank box, then a white plate with the name and the count
-    const rk = document.createElement("span"); rk.className = "rk"; const rn = document.createElement("b"); rn.textContent = r; rk.appendChild(rn);
-    const plate = document.createElement("span"); plate.className = "plate";
-    const rs = cell("rs", num(e.chips)); const u = document.createElement("small"); u.textContent = "枚"; rs.appendChild(u);
-    plate.append(cell("nm", e.name), tail);
-    // トップとの差, as an ekiden standings plate shows the gap to the leader
-    if (r > 1) { const d = list[0].chips - e.chips; plate.appendChild(cell("gap", d > 0 ? "トップと" + num(d) + "枚差" : "トップと同数")); }
-    plate.appendChild(rs);
-    li.append(rk, plate);
+    nmc.append(cell("nm", e.name), tail);
+    li.append(cell("rk", r), numBox(nos.get(e.id) || 0), nmc, cell("v", num(e.chips)), ratioCell(e.chips));
     box.appendChild(li);
   });
   if (intro) introDone = true;
@@ -213,7 +221,7 @@ function renderRest(list) {
   const ol = $("rest"); ol.textContent = "";
   rest.slice(from, from + REST_PER).forEach(e => {
     const li = document.createElement("li"); if (matches(e)) li.className = "found";
-    li.append(cell("rk", rankOf(list, e)), cell("nm", e.name), cell("rs", num(e.chips)));
+    li.append(cell("rk", rankOf(list, e)), cell("nm", e.name), cell("v", num(e.chips)));
     if (isAdmin && pass) li.appendChild(delButton(e)); else li.appendChild(document.createElement("span"));
     ol.appendChild(li);
   });
@@ -221,14 +229,28 @@ function renderRest(list) {
 $("pager").addEventListener("click", (ev) => { ev.currentTarget.blur(); restPage++; renderRest(ranked(filter)); });
 setInterval(() => { if (show || findQ || document.hidden) return; const l = ranked(filter); if (l.length > TOP_N + REST_PER) { restPage++; renderRest(l); } }, 9000);
 
-function renderStats(list) {
-  const dl = $("stats"); dl.textContent = "";
-  const n = list.length, total = list.reduce((s, e) => s + e.chips, 0);
-  const c = list.map(e => e.chips).sort((a, b) => a - b);
-  const med = !n ? 0 : n % 2 ? c[(n - 1) / 2] : (c[n / 2 - 1] + c[n / 2]) / 2;
-  const items = [["参加", num(n) + "人"], ["チップ合計", num(total) + "枚"], ["中央値", n ? (Math.round(med * 10) / 10) + "枚" : "—"], ["景品獲得", num(list.filter(e => e.chips > PRIZE).length) + "人"]];
-  if (LAST_YEAR) items.push(["前回最高", num(LAST_YEAR) + "枚"]);
-  items.forEach(([k, v]) => { const d = document.createElement("div"); const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; d.append(dt, dd); dl.appendChild(d); });
+/* 市況: the latest records below the top 5 and the day's totals run along the foot of the board */
+function renderTicker(list) {
+  const run = $("tickerRun"); run.textContent = "";
+  const n = list.length;
+  $("ticker").hidden = !n;
+  if (!n) return;
+  const total = list.reduce((s, e) => s + e.chips, 0);
+  const items = list.slice(TOP_N).sort((a, b) => b.createdAt - a.createdAt).slice(0, 12).map(e => {
+    const s = document.createElement("span"); s.append(e.name + " " + num(e.chips) + " ");
+    const em = document.createElement("em"); const p = pct(e.chips);
+    em.textContent = (p < 0 ? "▼" : "▲") + ratio(e.chips); if (p < 0) em.className = "dn";
+    s.appendChild(em); return s;
+  });
+  const facts = ["参加 " + num(n) + "人", "チップ合計 " + num(total) + "枚", "景品獲得 " + num(list.filter(e => e.chips > PRIZE).length) + "人"];
+  if (LAST_YEAR) facts.push("前回最高 " + num(LAST_YEAR) + "枚");
+  items.push(cell("", facts.join("　")));
+  const copy = () => items.forEach(s => run.appendChild(s.cloneNode(true)));
+  copy();
+  const moving = !reduced();
+  if (moving) copy(); // two copies so the loop has no seam
+  run.classList.toggle("go", moving);
+  run.style.setProperty("--dur", Math.max(20, Math.round(run.textContent.length / 2 * 0.28)) + "s");
 }
 
 function renderFind(list) {
@@ -243,20 +265,37 @@ $("findName").addEventListener("input", (ev) => {
   if (first) first.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
 });
 
-/* ---------- NEW LEADER / RECORD band ---------- */
-let flashTimer = null;
+/* ---------- news: a ランクイン strip on the board, or a 号外 for a new leader or a record ---------- */
+let flashTimer = null, extraTimer = null;
 function flash(b) {
-  const el = $("flash"); el.textContent = "";
-  el.appendChild(cell("k", b.k));
-  if (b.r) el.appendChild(cell("r", b.r + "位"));
-  el.appendChild(cell("n", b.n));
-  const v = cell("v", num(b.v)); const s = document.createElement("small"); s.textContent = "枚"; v.appendChild(s); el.appendChild(v);
-  el.classList.toggle("gold", !!b.gold);
-  el.classList.toggle("navy", !!b.navy);
-  el.hidden = false; el.classList.remove("in"); void el.offsetWidth; el.classList.add("in");
-  clearTimeout(flashTimer); flashTimer = setTimeout(() => { el.hidden = true; }, b.stay || 15000);
+  if (b.type === "in") {
+    const el = $("flash"); el.textContent = "";
+    el.append(cell("k", "ランクイン"), cell("s", b.r + "位　" + b.n + "　" + num(b.v) + "枚"));
+    el.hidden = false; el.classList.remove("in"); void el.offsetWidth; el.classList.add("in");
+    clearTimeout(flashTimer); flashTimer = setTimeout(() => { el.hidden = true; }, 15000);
+    return;
+  }
+  const now = new Date();
+  const ex = $("extra"); ex.textContent = "";
+  const gx = document.createElement("div"); gx.className = "gx";
+  const top = document.createElement("div"); top.className = "gx-top";
+  top.append(cell("gx-k", "号外"), cell("gx-d", "麻布経済展　" + dayLabel(b.day) + "　" + now.getHours() + "時" + pad(now.getMinutes()) + "分"));
+  const h = document.createElement("div"); h.className = "gx-h";
+  const foot = document.createElement("div"); foot.className = "gx-f";
+  const bold = (t) => { const x = document.createElement("b"); x.textContent = t; return x; };
+  const lead = b.type === "lead";
+  h.append(cell("", (lead ? "首位交代　" : "大会新記録　") + b.n + "、"), document.createElement("br"),
+    cell("", lead ? b.pn + "を抜く" : b.pn ? b.pn + "を抜いて首位" : "最高記録を更新"));
+  foot.append(bold(lead ? "新しい1位" : "新記録"), cell("gx-v", num(b.v)), bold("枚"),
+    cell("gx-o", lead ? "これまでの1位　" + b.pn + " " + num(b.pv) + "枚" : "これまでの最高　" + num(b.pb) + "枚"));
+  gx.append(top, h, foot); ex.appendChild(gx);
+  ex.hidden = false; document.body.classList.add("extra-on");
+  ex.classList.remove("in"); void ex.offsetWidth; ex.classList.add("in");
+  clearTimeout(extraTimer); extraTimer = setTimeout(closeExtra, 12000);
 }
+function closeExtra() { $("extra").hidden = true; document.body.classList.remove("extra-on"); }
 $("flash").addEventListener("click", () => { $("flash").hidden = true; });
+$("extra").addEventListener("click", closeExtra);
 
 function delButton(e) {
   const del = document.createElement("button"); del.type = "button"; del.className = "del"; del.disabled = busy;
@@ -273,18 +312,19 @@ function delButton(e) {
   return del;
 }
 
-/* ---------- FINAL RESULTS: rows come in from 10th to 1st ---------- */
+/* ---------- 結果発表: rows come on from 5th to 1st, then the 確定 lamp and the winner's plate ---------- */
+function lamps(final) { $("live").classList.toggle("on", !final); $("fixed").classList.toggle("on", final); }
 function startShow() {
   if (show || !ranked(filter).length) return;
   render(true);
-  $("flash").hidden = true;
+  $("flash").hidden = true; closeExtra();
   document.body.classList.add("final");
-  $("live").textContent = "確定"; $("live").classList.add("final");
+  lamps(true);
   const rows = [...document.querySelectorAll("#rows .row")];
   rows.forEach(r => r.classList.add("wait"));
   const ctl = document.createElement("div"); ctl.className = "show-ctl";
   ctl.innerHTML = '<span>スペースキーかクリックで次へ</span><button class="btn" type="button" data-a="next">次へ</button><button class="btn" type="button" data-a="auto">自動</button><button class="btn" type="button" data-a="end">終了</button>';
-  $("rows").after(ctl);
+  $("empty").after(ctl);
   ctl.addEventListener("click", (ev) => { const a = ev.target.dataset && ev.target.dataset.a; if (ev.target.blur) ev.target.blur(); if (a === "next") revealNext(); else if (a === "auto") toggleAuto(); else if (a === "end") endShow(); });
   show = { rows, list: ranked(filter), ctl, next: rows.length - 1, auto: false, timer: null, busy: false };
   $("showBtn").textContent = "発表を終える";
@@ -296,13 +336,11 @@ function revealNext() {
   show.next--;
   const row = show.rows[i], e = show.list[i];
   const go = () => {
-    if (i === 0) { const lab = row.querySelector(".lab"); if (lab) lab.textContent = "優勝"; }
     row.classList.remove("wait"); row.classList.add("enter");
     show.busy = false;
     if (i === 0) {
-      flash({ k: "優勝", n: e.name, v: e.chips, stay: 600000 });
       show.ctl.querySelector('[data-a="next"]').textContent = "速報に戻る";
-      setTimeout(() => { if (show) winnerCard(e); }, reduced() ? 0 : 1600);
+      setTimeout(() => { if (show) winnerCard(e, show.list); }, reduced() ? 0 : 1400);
     }
   };
   if (i === 0 && !reduced()) { show.busy = true; setTimeout(go, 1200); } else go();
@@ -319,18 +357,37 @@ function toggleAuto() {
   };
   if (show.auto) step(); else clearTimeout(show.timer);
 }
-/* 優勝: a full-screen winner graphic, as broadcasts show at the finish */
-function winnerCard(e) {
+/* 優勝: the leader's yellow plate fills the whole board, the rest of the top 5 along the foot */
+function winnerCard(e, list) {
   closeWinner();
+  const nos = numbers();
   const w = document.createElement("div"); w.className = "winner"; w.id = "winner"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "優勝");
-  const inner = document.createElement("div"); inner.className = "w-inner";
-  const days = [...new Set(entries.map(x => x.date))].sort();
-  const t = cell("w-k", "優勝"); const d = cell("w-d", "麻布経済展　" + (filter === "all" ? "通算" : (days.indexOf(filter) + 1) + "日目"));
-  const n = cell("w-n", e.name);
-  const v = cell("w-v", num(e.chips)); const s = document.createElement("small"); s.textContent = "枚"; v.appendChild(s);
-  const x = cell("w-x", "スタート5枚から " + (Math.round(e.chips / START * 10) / 10) + "倍");
-  inner.append(t, d, n, v, x);
-  w.appendChild(inner);
+  const frame = document.createElement("div"); frame.className = "frame";
+  frame.appendChild($("frame").querySelector(".stripe").cloneNode(true));
+  const board = document.createElement("div"); board.className = "board";
+  const head = document.createElement("div"); head.className = "b-head";
+  const t = document.createElement("div"); t.className = "b-title";
+  t.append(cell("w-t", "本日の億万長者"), cell("b-sub", "麻布経済展　" + dayLabel(filter) + "　最終結果"));
+  head.append(t, cell("lamp fix on", "確定"));
+  const plate = document.createElement("div"); plate.className = "w-plate";
+  const l = document.createElement("div"); l.className = "w-l"; l.append(cell("", "優勝"), numBox(nos.get(e.id) || 0));
+  const mid = document.createElement("div");
+  const n = document.createElement("h2"); n.className = "w-n"; n.textContent = e.name;
+  mid.append(n, cell("w-x", "スタート5枚から " + ratio(e.chips)));
+  plate.append(l, mid, cell("w-v", num(e.chips)));
+  board.append(head, plate);
+  const rest = list.slice(1, TOP_N);
+  if (rest.length) {
+    const r = document.createElement("div"); r.className = "w-rest";
+    rest.forEach(x => {
+      const s = document.createElement("span");
+      const i = document.createElement("i"); i.textContent = rankOf(list, x) + "着";
+      const b = document.createElement("b"); b.textContent = num(x.chips);
+      s.append(i, x.name, b); r.appendChild(s);
+    });
+    board.appendChild(r);
+  }
+  frame.appendChild(board); w.appendChild(frame);
   w.addEventListener("click", closeWinner);
   document.body.appendChild(w);
 }
@@ -341,7 +398,7 @@ function endShow() {
   closeWinner();
   clearTimeout(show.timer); show.ctl.remove(); show = null;
   document.body.classList.remove("final");
-  $("live").textContent = "速報"; $("live").classList.remove("final");
+  lamps(false);
   $("flash").hidden = true;
   $("showBtn").textContent = "結果発表";
   render(true);
